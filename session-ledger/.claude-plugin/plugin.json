@@ -1,0 +1,6 @@
+{
+  "name": "session-ledger",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Logs tokens, model and estimated cost for every turn across sessions; /ledger prints a per-day, per-model summary."
+}

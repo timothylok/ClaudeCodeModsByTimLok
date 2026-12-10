@@ -8,6 +8,7 @@ Four Claude Code mods (function-hook plugins) that save tokens and keep you awar
 | [`usage-bar`](#usage-bar) | Shows 5-hour and weekly rate-limit usage above the prompt |
 | [`context-bar`](#context-bar) | Shows how full the context window is, by category, above the prompt |
 | [`research-offloader`](#research-offloader) | Keeps research work out of the main context |
+| [`session-ledger`](#session-ledger) | Logs tokens, model and estimated cost per turn; `/ledger` summarises them |
 
 ## Why: kaizen for your AI bill
 
@@ -19,6 +20,7 @@ Kaizen is continuous improvement through small changes, each removing one source
 | Raw web pages filling the main context | `research-offloader` |
 | Hitting a rate limit by surprise | `usage-bar` (and the router's usage guard) |
 | Context filling up unnoticed | `context-bar` |
+| Not knowing where tokens went | `session-ledger` |
 
 None of these is a big idea; each is one small fix. Run the cycle on your own usage:
 
@@ -34,7 +36,7 @@ What you can see, you can improve.
 ### Try from a local folder (development)
 
 ```
-claude --plugin-dir D:\ai\cc-mods\smart-model-router --plugin-dir D:\ai\cc-mods\usage-bar --plugin-dir D:\ai\cc-mods\context-bar --plugin-dir D:\ai\cc-mods\research-offloader
+claude --plugin-dir D:\ai\cc-mods\smart-model-router --plugin-dir D:\ai\cc-mods\usage-bar --plugin-dir D:\ai\cc-mods\context-bar --plugin-dir D:\ai\cc-mods\research-offloader --plugin-dir D:\ai\cc-mods\session-ledger
 ```
 
 Saving a file reloads the mod in a running session.
@@ -46,6 +48,7 @@ Saving a file reloads the mod in a running session.
 /plugin install usage-bar --marketplace timothylok/ClaudeCodeModsByTimLok
 /plugin install context-bar --marketplace timothylok/ClaudeCodeModsByTimLok
 /plugin install research-offloader --marketplace timothylok/ClaudeCodeModsByTimLok
+/plugin install session-ledger --marketplace timothylok/ClaudeCodeModsByTimLok
 ```
 
 Answer `y` to add the marketplace, then choose a scope. Each mod is active immediately.
@@ -183,6 +186,26 @@ A toast tells you which mode was used.
 | `fix the failing test in auth.ts` | untouched |
 
 NotebookLM has no public API, so the endpoint is yours to provide. Any service that takes `{query}` and returns `{summary}` works.
+
+---
+
+## session-ledger
+
+Writes one row per finished turn (model, input, output, cache-read and cache-write tokens, duration, and the session cost change over the turn) to the plugin store, which is shared across sessions and survives restarts. The newest 3000 rows are kept. It is the measurement step of the kaizen cycle above: numbers to compare week on week.
+
+### Usage
+
+| Command | Does |
+| --- | --- |
+| `/ledger` or `/ledger today` | Totals and a by-model breakdown for the last 24 hours |
+| `/ledger week` | Last 7 days, with a by-day table |
+| `/ledger all` | Everything recorded |
+
+`cache-hit` is the share of prompt tokens the prompt cache served. Cost is an estimate from the session figure, taken on the main loop only (subagent turns show tokens but no cost), and is not your bill.
+
+### Options
+
+None.
 
 ---
 
