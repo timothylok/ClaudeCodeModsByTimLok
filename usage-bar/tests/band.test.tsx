@@ -37,7 +37,7 @@ test('the band shows the measured windows and warns past 80%', async ($, on) => 
   on('ui.toast', ($, e) => {
     toasts.push(e.text)
 
-    return null as never
+    return { value: undefined } as never
   })
   await $.session.measure({
     context: { window: 200000 },
