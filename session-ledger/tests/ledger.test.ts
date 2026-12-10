@@ -7,6 +7,7 @@ const NOW = Date.parse('2026-12-11T12:00:00Z')
 const row = (over: Partial<Row>): Row => ({
   at: NOW - 3_600_000,
   cwd: '/p',
+  s: 1,
   model: 'claude-opus-5-5',
   input: 1000,
   output: 500,
@@ -43,4 +44,11 @@ test('summary groups by model, respects the range, and rejects a bad one', async
   expect(week).toContain('By day (UTC)')
   expect(summarize([], NOW, 'today')).toContain('No turns recorded')
   expect(summarize(rows, NOW, 'year')).toContain('Usage:')
+})
+
+test('/ledger session counts only the named session', async () => {
+  const rows = [row({ s: 1 }), row({ s: 2 }), row({ s: 2, agent: true, model: 'claude-haiku-5-5' })]
+  expect(summarize(rows, NOW, 'session', 2)).toContain('2 turns')
+  expect(summarize(rows, NOW, 'session', 2)).toContain('claude-haiku-5-5')
+  expect(summarize(rows, NOW, 'session', 3)).toContain('No turns recorded')
 })

@@ -200,8 +200,9 @@ Writes one row per finished turn (model, input, output, cache-read and cache-wri
 | `/ledger` or `/ledger today` | Totals and a by-model breakdown for the last 24 hours |
 | `/ledger week` | Last 7 days, with a by-day table |
 | `/ledger all` | Everything recorded |
+| `/ledger session` | This session only, to compare with `/cost` |
 
-`cache-hit` is the share of prompt tokens the prompt cache served. Cost is an estimate from the session figure, taken on the main loop only (subagent turns show tokens but no cost), and is not your bill.
+`cache-hit` is the share of prompt tokens the prompt cache served. Cost is the session cost `/cost` reports, measured as the change over each main-loop turn (a subagent's spend falls inside its parent turn; its own row shows tokens only), and is not your bill. Each turn is listed under the last model that answered it.
 
 ### Options
 

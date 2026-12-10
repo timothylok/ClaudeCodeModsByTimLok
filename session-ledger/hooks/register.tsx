@@ -5,6 +5,7 @@ import type { Register } from 'claude-code'
 export type Row = {
   at: number // epoch ms the turn ended
   cwd: string
+  s: number // session start (epoch ms), the id /ledger session filters on
   model: string
   input: number
   output: number
@@ -20,7 +21,7 @@ const KEY = 'turns'
 const MAX_ROWS = 3000
 const DAY = 86_400_000
 
-export const WINDOWS: Record<string, number> = { today: DAY, week: 7 * DAY, all: Infinity }
+export const WINDOWS: Record<string, number> = { today: DAY, week: 7 * DAY, all: Infinity, session: Infinity }
 
 type Totals = { turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number; ms: number }
 const zero = (): Totals => ({ turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0, ms: 0 })
@@ -48,10 +49,10 @@ export const cacheHit = (t: Totals): string => {
 const line = (label: string, t: Totals): string =>
   `${label.padEnd(24)} ${String(t.turns).padStart(4)} turns  in ${tokens(t.input).padStart(6)}  out ${tokens(t.output).padStart(6)}  cache-hit ${cacheHit(t).padStart(4)}  ~$${t.usd.toFixed(2)}`
 
-export const summarize = (rows: Row[], now: number, range: string): string => {
+export const summarize = (rows: Row[], now: number, range: string, session?: number): string => {
   const span = WINDOWS[range]
-  if (span === undefined) return `Usage: /ledger [today|week|all] (got "${range}")`
-  const inRange = rows.filter(r => now - r.at <= span)
+  if (span === undefined) return `Usage: /ledger [today|week|all|session] (got "${range}")`
+  const inRange = rows.filter(r => now - r.at <= span && (range !== 'session' || r.s === session))
   if (inRange.length === 0) return `No turns recorded for "${range}" yet.`
 
   const total = zero()
@@ -80,24 +81,22 @@ export const summarize = (rows: Row[], now: number, range: string): string => {
 
 export const register: Register = on => {
   // Module variables restart on a hot reload; a turn caught mid-reload simply
-  // records no cost delta.
-  let cost: number | undefined
+  // records no cost delta. The session's cost is read from $.session.usage()
+  // (the figure /cost totals, cache reads and writes included) at both ends of
+  // a main-loop turn; a subagent's own cost is already inside that delta.
   const costAtStart = new Map<string, number>()
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'ledger', description: 'Per-day, per-model token and cost summary: /ledger [today|week|all]' })
-
-    return next(e)
-  })
-
-  on('session.measure', async ($, e, next) => {
-    if (e.cost !== undefined) cost = e.cost.usd
+    await $.command.register({ name: 'ledger', description: 'Per-day, per-model token and cost summary: /ledger [today|week|all|session]' })
 
     return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined && cost !== undefined) costAtStart.set(e.turnId, cost)
+    if (e.agentId === undefined) {
+      const usd = (await $.session.usage()).cost?.usd
+      if (usd !== undefined) costAtStart.set(e.turnId, usd)
+    }
 
     return next(e)
   })
@@ -109,9 +108,12 @@ export const register: Register = on => {
 
     const start = costAtStart.get(e.turnId)
     costAtStart.delete(e.turnId)
+    const usage = await $.session.usage()
+    const end = e.agentId === undefined ? usage.cost?.usd : undefined
     const row: Row = {
       at: await $.clock.now(),
       cwd: await $.session.cwd(),
+      s: usage.startedAt,
       model: u.model,
       input: u.input_tokens,
       output: u.output_tokens,
@@ -119,7 +121,7 @@ export const register: Register = on => {
       cacheWrite: u.cache_creation_input_tokens,
       ms: e.durationMs,
       reason: e.reason,
-      ...(start !== undefined && cost !== undefined ? { usd: Math.max(0, cost - start) } : {}),
+      ...(start !== undefined && end !== undefined ? { usd: Math.max(0, end - start) } : {}),
       ...(e.agentId !== undefined ? { agent: true as const } : {}),
     }
 
@@ -138,6 +140,6 @@ export const register: Register = on => {
     const range = e.args.trim() || 'today'
     const rows = ((await $.store.get(KEY)) as Row[] | undefined) ?? []
 
-    return { text: summarize(rows, await $.clock.now(), range) }
+    return { text: summarize(rows, await $.clock.now(), range, (await $.session.usage()).startedAt) }
   })
 }
